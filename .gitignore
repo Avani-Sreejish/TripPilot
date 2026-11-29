@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+data/chroma/
+data/sessions.db
+logs/
+eval/results/*.json
+.DS_Store
+.vscode/
+.idea/
