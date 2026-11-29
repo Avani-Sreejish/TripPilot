@@ -4,6 +4,14 @@ A multi-agent travel assistant built with **Google Agent Development Kit (ADK)**
 
 Ask it things like *"Do Indian citizens need a visa for Japan?"*, *"Flights from JFK to CDG on May 2"*, or *"Plan 5 days in Tokyo from SFO, $4000, Indian passport, food and temples"*. It routes each request to specialist agents, cites the documents behind every visa fact, and checks the plan against your budget, dates and visa rules before it answers.
 
+![TripPilot welcome page](docs/images/home.jpg)
+
+| A reviewed 5-day plan, with the trip card and cited sources | The trip form, opened from a destination card |
+|---|---|
+| ![Trip plan for Tokyo](docs/images/chat.jpg) | ![Plan-a-trip form](docs/images/form.jpg) |
+
+The trip plan in the screenshot is a real response from the agents running on `gemini-3.5-flash-lite`.
+
 ## Architecture
 
 ```mermaid
@@ -38,7 +46,8 @@ flowchart LR
 2. **RAG pipeline.** Documents (PDF, Markdown or text) are chunked along paragraph and sentence boundaries with overlap, embedded with Vertex AI `text-embedding-005`, and stored in ChromaDB using cosine distance. At query time the top-k chunks are retrieved, filtered by country, and returned with source citations. Ingest is idempotent because chunk ids are deterministic.
 3. **Self-reflection.** The planner writes a *structured* itinerary, so budget and date checks run in code instead of relying on the LLM's arithmetic. The critic LLM covers what code can't judge, such as visa compliance and feasibility. Failed checks go back to the planner as feedback, for up to `MAX_REVIEW_ROUNDS`.
 4. **Production bits.**
-   - FastAPI with a chat UI and a Docker image deployed to Cloud Run.
+   - FastAPI with a web UI and a Docker image deployed to Cloud Run.
+   - The web UI is a single HTML file. It has a destination photo slideshow, one-click example trips, and a trip form with date pickers so dates are never ambiguous. A trip card and the cited sources appear beside the chat.
    - Session state carries across turns, so a follow-up like *"make it cheaper"* works.
    - An ADK plugin logs latency, input and output tokens, tokens/sec, estimated cost, the tools called and the number of review rounds for every request. It also counts nested sub-agent calls.
    - An eval set of 21 queries with automatic scoring.
@@ -60,6 +69,8 @@ python ingest.py data/visa_docs/                       # build the vector store
 python ingest.py --query "Indian visa for Japan" --country japan   # sanity-check retrieval
 uvicorn app.main:app --reload                           # open http://localhost:8000
 ```
+
+Open http://localhost:8000/?debug to also see each answer's latency, token count, estimated cost and review rounds.
 
 API:
 ```bash
@@ -124,7 +135,7 @@ app/
     schemas.py         ItineraryPlan / Critique (structured outputs)
   tools/               search_flights (mock), search_visa_docs (RAG), save_trip_details (state)
   rag/                 loader -> chunking -> embeddings -> ChromaDB store
-  static/index.html    chat UI
+  static/index.html    web UI (chat, trip form, trip card, sources)
 data/visa_docs/        knowledge base (replace with official PDFs)
 eval/                  queries.jsonl + run_eval.py
 tests/                 offline unit + integration tests
@@ -143,3 +154,7 @@ The files in `data/visa_docs/` are **short demo summaries** with links to the of
 
 ## Tech stack
 Python · Google ADK · Gemini (Vertex AI) · Vertex AI Embeddings · ChromaDB · FastAPI · Docker · Google Cloud Run · GitHub Actions
+
+## License
+
+[MIT](LICENSE). Destination photos in the web UI are loaded from [Unsplash](https://unsplash.com) under the Unsplash License.

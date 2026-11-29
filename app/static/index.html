@@ -584,12 +584,15 @@
     heroDots.appendChild(document.createElement('i')); return s;
   });
   let slideIdx = 0;
-  function showSlide(i) {
+  function showSlide(i, instant) {
     slides.forEach((s, j) => s.classList.toggle('on', j === i));
-    [...heroDots.children].forEach((d, j) => d.classList.toggle('on', j === i));
-    $('heroPlace').textContent = SLIDES[i][1];
+    // The photo cross-fades over 1.4s; switch the caption and dots halfway so they change with it.
+    setTimeout(() => {
+      [...heroDots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+      $('heroPlace').textContent = SLIDES[i][1];
+    }, instant ? 0 : 700);
   }
-  showSlide(0);
+  showSlide(0, true);
   setInterval(() => {
     if (welcome.style.display === 'none' || document.hidden) return;
     const next = (slideIdx + 1) % slides.length;
