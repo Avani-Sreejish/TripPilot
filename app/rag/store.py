@@ -76,8 +76,9 @@ class VisaStore:
         vector = self._embed([query], "RETRIEVAL_QUERY")[0]
         where = None
         if country:
-            # Always include general policy docs alongside the country filter.
-            where = {"country": {"$in": [country.lower(), "general"]}}
+            # Only that country's documents. Corporate policy docs are searched with
+            # country="general", so they don't leak into personal trip answers.
+            where = {"country": country.lower()}
         result = self._collection.query(
             query_embeddings=[vector], n_results=k or settings.top_k, where=where,
         )

@@ -45,9 +45,14 @@ def test_ingest_and_search(embedder):
     assert store.count() == n
 
     hits = store.search("Indian nationals JAPAN eVISA tourist", country="japan")
-    assert hits and hits[0].country in {"japan", "general"}
+    # a country search returns only that country's docs (no corporate policy leaking in)
+    assert hits and all(h.country == "japan" for h in hits)
     assert any("eVISA" in h.text for h in hits)
-    assert "japan_entry_requirements.md" in hits[0].citation() or hits[0].country == "general"
+    assert "japan_entry_requirements.md" in hits[0].citation()
+
+    # policy questions search the "general" docs
+    policy = store.search("hotel limit per night", country="general")
+    assert policy and all(h.country == "general" for h in policy)
 
     # unknown country falls back to an unfiltered search
     assert store.search("hotel limit per night", country="atlantis")
