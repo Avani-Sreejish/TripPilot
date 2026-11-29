@@ -84,6 +84,8 @@ def summarize(rows: list[dict]) -> dict:
         "accuracy": round(sum(r["passed"] for r in rows) / len(rows), 3),
         "by_category": {c: f"{sum(v)}/{len(v)}" for c, v in by_cat.items()},
         "avg_latency_s": round(statistics.mean(lat), 2),
+        "avg_latency_excl_throttle_s": round(statistics.mean(
+            [r["latency_s"] - r.get("throttle_wait_s", 0) for r in ok] or [0]), 2),
         "p50_latency_s": round(statistics.median(lat), 2),
         "p95_latency_s": round(lat[min(len(lat) - 1, int(0.95 * len(lat)))], 2),
         "avg_tokens": round(statistics.mean([r["input_tokens"] + r["output_tokens"] for r in ok] or [0])),
@@ -108,7 +110,7 @@ def to_markdown(summary: dict, rows: list[dict]) -> str:
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", default="", help="run cases whose id or category starts with this")
-    parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument("--concurrency", type=int, default=1)
     args = parser.parse_args()
 
     cases = [json.loads(line) for line in (HERE / "queries.jsonl").read_text().splitlines() if line.strip()]

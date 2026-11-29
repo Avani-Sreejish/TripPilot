@@ -7,9 +7,11 @@ into a RequestMetrics object held in a ContextVar for the current request.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
+from collections import deque
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -41,6 +43,7 @@ class RequestMetrics:
     tool_calls: list[str] = field(default_factory=list)
     agents: dict[str, AgentUsage] = field(default_factory=dict)
     review_rounds: int = 0
+    throttle_wait_s: float = 0.0  # time spent waiting on the client-side rate limiter
 
     def add_usage(self, agent: str, input_tokens: int, output_tokens: int) -> None:
         self.llm_calls += 1
@@ -114,3 +117,27 @@ class MetricsPlugin(BasePlugin):
         if metrics is not None and agent.name == "itinerary_agent":
             metrics.review_rounds += 1
         return None
+
+
+class RateLimitPlugin(BasePlugin):
+    """Spaces out model calls to stay under a requests-per-minute quota (sliding window)."""
+
+    def __init__(self, rpm: int) -> None:
+        super().__init__(name="rate_limit")
+        self.rpm = rpm
+        self._calls: deque[float] = deque()
+        self._lock = asyncio.Lock()
+
+    async def before_model_callback(self, *, callback_context, llm_request):
+        async with self._lock:
+            while True:
+                now = time.monotonic()
+                while self._calls and now - self._calls[0] >= 60:
+                    self._calls.popleft()
+                if len(self._calls) < self.rpm:
+                    self._calls.append(now)
+                    return None
+                wait = 60 - (now - self._calls[0]) + 0.05
+                if (metrics := _current.get()) is not None:
+                    metrics.throttle_wait_s = round(metrics.throttle_wait_s + wait, 2)
+                await asyncio.sleep(wait)

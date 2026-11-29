@@ -52,7 +52,7 @@ cp .env.example .env          # then fill in ONE of the two auth options
 ```
 
 **Auth:** you need one of these:
-- **Gemini API key** (quickest, free tier): create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). In `.env`, set `GOOGLE_GENAI_USE_VERTEXAI=FALSE`, `GOOGLE_API_KEY=...` and `TRIPPILOT_EMBEDDING_MODEL=gemini-embedding-001`.
+- **Gemini API key** (quickest, free tier): create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). In `.env`, set `GOOGLE_GENAI_USE_VERTEXAI=FALSE`, `GOOGLE_API_KEY=...`, `TRIPPILOT_EMBEDDING_MODEL=gemini-embedding-001`, `TRIPPILOT_MODEL=gemini-3.5-flash-lite` and `LLM_RPM=14`.
 - **Vertex AI** (needed for Cloud Run): run `gcloud auth application-default login`, then set `GOOGLE_CLOUD_PROJECT` in `.env`.
 
 ```bash
@@ -84,15 +84,19 @@ The eval scores each answer on required and forbidden phrases, whether the right
 
 ### Results
 
-> Run `python -m eval.run_eval` and paste the summary from `eval/results/latest.md` here.
+Live run on 2026-11-30: `gemini-3.5-flash-lite` on a free-tier Gemini API key, 21 queries, run one at a time (`eval/results/latest.md`).
 
 | Metric | Value |
 |---|---|
-| Accuracy (21 queries) | _TBD_ |
-| Avg latency | _TBD_ |
-| p95 latency | _TBD_ |
-| Avg cost / request | _TBD_ |
-| Avg review rounds / plan | _TBD_ |
+| Accuracy | **21/21 (100%)**: visa 11/11, unknown-country refusal 1/1, policy 2/2, flights 3/3, plans 3/3, off-topic 1/1 |
+| Avg latency, visa / flight question | **~3.9 s** (4 LLM calls) |
+| Avg latency, full trip plan | **~12.5 s** (~11 LLM calls across 5 agents) |
+| Avg tokens / request | ~5,900 |
+| Plans within budget | 3/3 (approved by the reviewer on the first round) |
+
+Latencies exclude time spent waiting on the free tier's 15 requests/min limit (`LLM_RPM=14`). The raw numbers, including that wait, are in the results file. The accuracy checks are keyword-based (required and forbidden phrases, which agent was called, budget), so they are a sanity check, not a full quality score. Cost per request depends on your model's price: set `PRICE_INPUT_PER_M` / `PRICE_OUTPUT_PER_M` (USD per 1M tokens) to get accurate cost estimates.
+
+**Free-tier notes:** full Flash models were very slow on a new free key (2–5 min per call), while Flash-Lite answered in about 1 s. For local runs, set `TRIPPILOT_MODEL=gemini-3.5-flash-lite` and `LLM_RPM=14` in `.env`. Every model call also retries automatically on 429/5xx errors.
 
 ## Deploy to Cloud Run
 

@@ -13,7 +13,7 @@ from google.genai import types
 
 from app.agents import build_root_agent
 from app.config import settings
-from app.tracing import MetricsPlugin, RequestMetrics, end_request, start_request
+from app.tracing import MetricsPlugin, RateLimitPlugin, RequestMetrics, end_request, start_request
 
 
 @dataclass
@@ -40,7 +40,7 @@ class TripPilotService:
             app_name=settings.app_name,
             agent=agent or build_root_agent(),
             session_service=self.session_service,
-            plugins=[MetricsPlugin()],
+            plugins=[MetricsPlugin()] + ([RateLimitPlugin(settings.llm_rpm)] if settings.llm_rpm else []),
         )
 
     async def _ensure_session(self, user_id: str, session_id: str | None) -> str:

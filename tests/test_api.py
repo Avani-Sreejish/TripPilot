@@ -49,3 +49,21 @@ def test_metrics_math():
     m.latency_s = 2.0
     assert m.cost_usd == round(0.30 + 2.50, 6)
     assert m.tokens_per_sec == 500000.0
+
+
+async def test_rate_limit_plugin_spaces_calls(monkeypatch):
+    from app import tracing
+
+    clock = {"t": 0.0}
+    slept = []
+    monkeypatch.setattr(tracing.time, "monotonic", lambda: clock["t"])
+
+    async def fake_sleep(s):
+        slept.append(s)
+        clock["t"] += s
+
+    monkeypatch.setattr(tracing.asyncio, "sleep", fake_sleep)
+    plugin = tracing.RateLimitPlugin(rpm=2)
+    for _ in range(3):
+        await plugin.before_model_callback(callback_context=None, llm_request=None)
+    assert len(slept) == 1 and 59 < slept[0] <= 60.1

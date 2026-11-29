@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
-from app.config import settings
+from app.agents.llm import gemini
 from app.tools.flights import search_flights
 from app.tools.visa import search_visa_docs
 
@@ -12,7 +12,7 @@ from app.tools.visa import search_visa_docs
 def build_flight_agent() -> LlmAgent:
     return LlmAgent(
         name="flight_agent",
-        model=settings.model,
+        model=gemini(),
         description="Finds and compares flights between two airports for given dates.",
         instruction="""You are a flight search specialist.
 
@@ -34,7 +34,7 @@ Never invent flights or prices that the tool did not return.""",
 def build_visa_agent() -> LlmAgent:
     return LlmAgent(
         name="visa_agent",
-        model=settings.model,
+        model=gemini(),
         description="Answers visa, entry-requirement and travel-policy questions from the document knowledge base, with citations.",
         instruction="""You are a visa and travel-policy specialist. You answer ONLY from the
 knowledge base, never from memory.

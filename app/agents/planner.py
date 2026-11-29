@@ -19,6 +19,7 @@ from google.genai import types
 from pydantic import ValidationError
 
 from app.agents.schemas import Critique, ItineraryPlan
+from app.agents.llm import gemini
 from app.config import settings
 
 ITINERARY_INSTRUCTION = """You are an expert travel itinerary planner.
@@ -169,7 +170,7 @@ def build_planner(itinerary_model: Any = None, critic_model: Any = None) -> Loop
     """Models can be injected (e.g. fakes in tests); default is settings.model."""
     itinerary_agent = LlmAgent(
         name="itinerary_agent",
-        model=itinerary_model or settings.model,
+        model=itinerary_model or gemini(),
         description="Drafts a day-by-day itinerary within the trip constraints.",
         instruction=ITINERARY_INSTRUCTION,
         output_schema=ItineraryPlan,
@@ -177,7 +178,7 @@ def build_planner(itinerary_model: Any = None, critic_model: Any = None) -> Loop
     )
     critic_agent = LlmAgent(
         name="critic_agent",
-        model=critic_model or settings.model,
+        model=critic_model or gemini(),
         description="Reviews the draft itinerary against visa rules and feasibility.",
         instruction=CRITIC_INSTRUCTION,
         output_schema=Critique,

@@ -5,9 +5,9 @@ from __future__ import annotations
 from google.adk.agents import LlmAgent
 from google.adk.tools import AgentTool
 
+from app.agents.llm import gemini
 from app.agents.planner import build_planner
 from app.agents.specialists import build_flight_agent, build_visa_agent
-from app.config import settings
 from app.tools.trip import save_trip_details
 
 ORCHESTRATOR_INSTRUCTION = """You are TripPilot, a travel assistant that coordinates specialist agents.
@@ -33,7 +33,7 @@ How to route:
 
 Answering:
 - When trip_planner returns an itinerary, present it in full and unchanged (you may add one
-  intro sentence).
+  intro sentence), including its final italic reviewer status line.
 - Keep the visa_agent's [n] citations and its Sources line. Never add visa facts yourself.
 - Be concise and use markdown."""
 
@@ -41,7 +41,7 @@ Answering:
 def build_root_agent() -> LlmAgent:
     return LlmAgent(
         name="trip_pilot",
-        model=settings.model,
+        model=gemini(),
         description="Multi-agent travel assistant.",
         instruction=ORCHESTRATOR_INSTRUCTION,
         tools=[

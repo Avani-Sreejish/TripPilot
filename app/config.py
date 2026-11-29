@@ -22,7 +22,7 @@ class Settings:
     app_name: str = "trip_pilot"
 
     # LLM used by every agent. Override per deployment with TRIPPILOT_MODEL.
-    model: str = field(default_factory=lambda: os.getenv("TRIPPILOT_MODEL", "gemini-2.5-flash"))
+    model: str = field(default_factory=lambda: os.getenv("TRIPPILOT_MODEL", "gemini-3.8-flash"))
 
     # Embeddings. text-embedding-005 is the Vertex AI model; when using a
     # Gemini API key instead of Vertex, set TRIPPILOT_EMBEDDING_MODEL=gemini-embedding-001.
@@ -44,6 +44,10 @@ class Settings:
     top_k: int = field(default_factory=lambda: int(os.getenv("RAG_TOP_K", "4")))
     chunk_size: int = 900
     chunk_overlap: int = 150
+
+    # Client-side throttle: max LLM calls per minute (0 = off). The Gemini free
+    # tier allows ~15/min per model, so set LLM_RPM=14 when using a free API key.
+    llm_rpm: int = field(default_factory=lambda: int(os.getenv("LLM_RPM", "0")))
 
     # Self-reflection loop
     max_review_rounds: int = field(
