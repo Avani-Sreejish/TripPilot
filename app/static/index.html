@@ -69,7 +69,8 @@
     font: inherit; font-size: 14px; color: var(--ink); padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sand-50); outline: none; width: 100%;
   }
   .field input:focus, .field select:focus { border-color: var(--teal-500); box-shadow: 0 0 0 3px rgba(18,154,151,.14); background: var(--white); }
-  .field input:invalid:not(:placeholder-shown) { border-color: var(--coral-500); }
+  #planForm.tried .field input:invalid { border-color: var(--coral-500); background: var(--coral-50); }
+  .trip-length:empty { display: none; }
   .trip-length { grid-column: 1 / -1; font-size: 12.5px; color: var(--teal-600); margin-top: -6px; min-height: 18px; }
   .trip-length.bad { color: #c0472f; }
   .modal-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
@@ -571,9 +572,16 @@
   const SLIDES = [['kyoto', 'Kyoto, Japan'], ['paris', 'Paris, France'], ['bali', 'Bali, Indonesia'], ['sydney', 'Sydney, Australia'],
                   ['canada', 'Banff, Canada'], ['dubai', 'Dubai, UAE'], ['alps', 'The Dolomites, Italy']];
   const hero = $('hero'), heroDots = $('heroDots');
+  // Each photo is preloaded; the slideshow only moves to a photo that has finished loading,
+  // so the caption always matches the picture on screen.
+  const loaded = SLIDES.map(() => false);
   const slides = SLIDES.map(([k], i) => {
-    const s = document.createElement('div'); s.className = 'slide' + (i === 0 ? ' on' : ''); s.style.backgroundImage = img(k, 1600);
-    hero.prepend(s); heroDots.appendChild(document.createElement('i')); return s;
+    const s = document.createElement('div'); s.className = 'slide' + (i === 0 ? ' on' : '');
+    const pre = new Image();
+    pre.onload = () => { loaded[i] = true; s.style.backgroundImage = img(k, 1600); };
+    pre.src = img(k, 1600).slice(5, -2);
+    hero.insertBefore(s, hero.querySelector('.hero-body'));
+    heroDots.appendChild(document.createElement('i')); return s;
   });
   let slideIdx = 0;
   function showSlide(i) {
@@ -582,7 +590,11 @@
     $('heroPlace').textContent = SLIDES[i][1];
   }
   showSlide(0);
-  setInterval(() => { if (welcome.style.display !== 'none' && !document.hidden) showSlide(slideIdx = (slideIdx + 1) % slides.length); }, 5500);
+  setInterval(() => {
+    if (welcome.style.display === 'none' || document.hidden) return;
+    const next = (slideIdx + 1) % slides.length;
+    if (loaded[next]) showSlide(slideIdx = next);
+  }, 5500);
 
   // Destination strip: fills the composer so the user can add dates and budget
   const DESTS = [
@@ -612,6 +624,7 @@
     el.textContent = n === null ? '' : n < 1 ? 'The end date is before the start date.' : `${n} ${n === 1 ? 'day' : 'days'}`;
   }
   function openPlan(where) {
+    $('planForm').classList.remove('tried');
     $('pDest').value = where || '';
     $('planHead').style.backgroundImage = img(photoFor(where), 900);
     $('planTitle').textContent = where ? 'Trip to ' + where.split(',')[0] : 'Plan a trip';
@@ -638,7 +651,7 @@
     e.preventDefault();
     const required = ['pDest', 'pFrom', 'pStart', 'pEnd', 'pBudget', 'pTravelers'];
     const missing = required.filter(id => !$(id).value.trim());
-    if (missing.length) { $(missing[0]).focus(); $(missing[0]).reportValidity?.(); return; }
+    if (missing.length) { $('planForm').classList.add('tried'); $(missing[0]).focus(); $(missing[0]).reportValidity?.(); return; }
     const n = tripDays();
     if (n < 1) { $('pEnd').focus(); return; }
     const travelers = Number($('pTravelers').value) || 1;
