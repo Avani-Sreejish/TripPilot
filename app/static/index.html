@@ -3,79 +3,800 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TripPilot</title>
+<title>TripPilot · Your AI travel assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --accent:#2563eb; --line:#e5e7eb; }
+  :root {
+    /* Palette: deep navy, ocean teal, warm sand, sunset coral */
+    --navy-900: #0b2236;
+    --navy-800: #12304a;
+    --navy-700: #1b4162;
+    --teal-600: #0e7c7b;
+    --teal-500: #129a97;
+    --teal-50:  #e6f4f3;
+    --coral-500:#f2785c;
+    --coral-50: #fdeee9;
+    --gold-500: #e9b44c;
+    --sand-50:  #faf8f4;
+    --sand-100: #f3efe7;
+    --ink:      #1a2533;
+    --muted:    #66727f;
+    --line:     #e6e1d8;
+    --white:    #ffffff;
+    --radius:   14px;
+    --shadow-sm: 0 1px 2px rgba(11,34,54,.06), 0 1px 3px rgba(11,34,54,.05);
+    --shadow-md: 0 4px 14px rgba(11,34,54,.08);
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
-         display:grid; grid-template-columns: 1fr 300px; height:100vh; }
-  main { display:flex; flex-direction:column; min-width:0; }
-  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); }
-  header h1 { margin:0; font-size:18px; } header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
-  #log { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:12px; }
-  .msg { max-width:780px; padding:10px 14px; border-radius:12px; background:var(--card); border:1px solid var(--line); }
-  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; border:none; }
-  .msg p:first-child { margin-top:0 } .msg p:last-child { margin-bottom:0 }
-  .meta { font-size:12px; color:var(--muted); margin-top:6px; }
-  form { display:flex; gap:8px; padding:14px 20px; border-top:1px solid var(--line); background:var(--card); }
-  textarea { flex:1; resize:none; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; height:48px; }
-  button { padding:0 18px; border:none; border-radius:8px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:wait; }
-  aside { border-left:1px solid var(--line); background:var(--card); padding:16px; overflow-y:auto; font-size:13px; }
-  aside h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:16px 0 6px; }
-  aside h2:first-child { margin-top:0; }
-  pre { white-space:pre-wrap; margin:0; font-size:12px; }
-  .chip { display:block; text-align:left; width:100%; margin:4px 0; padding:6px 8px; background:var(--bg);
-          color:var(--ink); border:1px solid var(--line); border-radius:6px; font-size:12px; }
-  @media (max-width: 800px) { body { grid-template-columns:1fr; } aside { display:none; } }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--ink); background: var(--sand-50);
+    font: 15px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    height: 100vh; overflow: hidden;
+  }
+  /* The app lives in its own grid so elements injected into <body> by browser extensions can't shift the layout. */
+  .app {
+    position: fixed; inset: 0; display: grid;
+    grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  }
+  .app.with-panel { grid-template-columns: 264px minmax(0, 1fr) 320px; }
+  .app:not(.with-panel) .panel { display: none; }
+  .app > * { min-height: 0; }
+  .debug-only { display: none; }
+  body.debug .debug-only { display: block; }
+  .sidebar { grid-column: 1; } .app > main { grid-column: 2; } .panel { grid-column: 3; }
+
+  /* Plan-a-trip modal */
+  .modal-wrap { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; padding: 20px; background: rgba(11,34,54,.45); backdrop-filter: blur(3px); }
+  .modal-wrap.open { display: grid; animation: fadeIn .2s ease; }
+  .modal { width: min(520px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; background: var(--white); border-radius: 20px; box-shadow: 0 24px 60px rgba(11,34,54,.3); }
+  .modal-head { position: relative; height: 150px; background-size: cover; background-position: center; color: #fff; display: flex; align-items: flex-end; padding: 18px 22px; }
+  .modal-head::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,34,54,.1), rgba(11,34,54,.85)); }
+  .modal-head > * { position: relative; }
+  .modal-head h3 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .modal-head p { margin: 2px 0 0; font-size: 13px; color: #d6e2ec; }
+  .modal-close { position: absolute; top: 12px; right: 12px; z-index: 1; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(11,34,54,.5); color: #fff; display: grid; place-items: center; }
+  .modal form { padding: 20px 22px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--navy-800); }
+  .field label em { font-style: normal; font-weight: 400; color: var(--muted); }
+  .field input, .field select {
+    font: inherit; font-size: 14px; color: var(--ink); padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sand-50); outline: none; width: 100%;
+  }
+  .field input:focus, .field select:focus { border-color: var(--teal-500); box-shadow: 0 0 0 3px rgba(18,154,151,.14); background: var(--white); }
+  .field input:invalid:not(:placeholder-shown) { border-color: var(--coral-500); }
+  .trip-length { grid-column: 1 / -1; font-size: 12.5px; color: var(--teal-600); margin-top: -6px; min-height: 18px; }
+  .trip-length.bad { color: #c0472f; }
+  .modal-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+  .btn { padding: 10px 18px; border-radius: 11px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font-weight: 500; }
+  .btn.primary { background: var(--coral-500); border-color: var(--coral-500); color: #fff; }
+  .btn.primary:hover { background: #e4644a; }
+  .composer.warn { border-color: var(--coral-500); box-shadow: 0 0 0 4px rgba(242,120,92,.15); }
+  .warn-text { max-width: 820px; margin: 8px auto 0; font-size: 12.5px; color: #c0472f; text-align: center; display: none; }
+  .warn-text.show { display: block; }
+  button { font: inherit; cursor: pointer; }
+  svg { flex-shrink: 0; }
+
+  /* ---------- Left sidebar ---------- */
+  .sidebar {
+    background: linear-gradient(180deg, var(--navy-900), var(--navy-800));
+    color: #d6e2ec; display: flex; flex-direction: column; padding: 20px 16px; gap: 20px; overflow-y: auto;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .brand-logo {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--teal-500), var(--coral-500)); color: #fff;
+    box-shadow: 0 4px 12px rgba(18,154,151,.35);
+  }
+  .brand-name { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: -.01em; }
+  .brand-tag { font-size: 12px; color: #8fa6b9; margin-top: -2px; }
+  .new-chat {
+    display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.06); color: #fff; font-weight: 500; transition: background .15s;
+  }
+  .new-chat:hover { background: rgba(255,255,255,.12); }
+  .plan-btn { margin-top: -12px; background: var(--coral-500); border-color: var(--coral-500); }
+  .plan-btn:hover { background: #e4644a; }
+  .side-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: #7f97ab; padding: 0 6px; margin-bottom: 8px; }
+  .side-item {
+    display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
+    padding: 9px 10px; border: none; border-radius: 9px; background: transparent; color: #d6e2ec; font-size: 13.5px; line-height: 1.4;
+    transition: background .15s, color .15s;
+  }
+  .side-item:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .side-item svg { margin-top: 2px; color: var(--teal-500); }
+  .capabilities { list-style: none; margin: 0; padding: 0 6px; font-size: 13px; color: #a9bccb; display: grid; gap: 8px; }
+  .capabilities li { display: flex; gap: 8px; align-items: center; }
+  .capabilities .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold-500); }
+  .sidebar-foot { margin-top: auto; font-size: 12px; color: #7f97ab; padding: 0 6px; line-height: 1.5; }
+
+  /* ---------- Main chat ---------- */
+  main { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--sand-50); }
+  .panel-toggle {
+    display: none; position: absolute; top: 14px; right: 18px; z-index: 5; align-items: center; gap: 7px;
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--navy-800);
+    font-size: 13px; font-weight: 500; box-shadow: var(--shadow-md);
+  }
+  .panel-toggle svg { color: var(--teal-600); }
+
+  /* Hero highlights */
+  .hero-points { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font-size: 13px; color: #e8eff5; }
+  .hero-points span { display: inline-flex; align-items: center; gap: 6px; }
+  .hero-points svg { color: var(--gold-500); }
+
+  /* How it works */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 8px; }
+  .step { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow-sm); }
+  .step-num {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 12px;
+    font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(135deg, var(--teal-500), var(--teal-600));
+  }
+  .step:nth-child(2) .step-num { background: linear-gradient(135deg, #f59a7f, var(--coral-500)); }
+  .step:nth-child(3) .step-num { background: linear-gradient(135deg, #f1c86e, #d49a26); }
+  .step strong { display: block; font-size: 14.5px; margin-bottom: 4px; color: var(--navy-900); }
+  .step p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  #log { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 28px; scroll-behavior: smooth; }
+  .thread { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+  /* Welcome */
+  .welcome { max-width: 900px; margin: 0 auto; }
+  .hero {
+    position: relative; height: 350px; border-radius: 22px; overflow: hidden; color: #fff;
+    box-shadow: 0 12px 34px rgba(11,34,54,.18); background: var(--navy-800);
+  }
+  .hero .slide {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    opacity: 0; transform: scale(1.06); transition: opacity 1.4s ease, transform 7s ease-out;
+  }
+  .hero .slide.on { opacity: 1; transform: scale(1); }
+  .hero::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, rgba(11,34,54,.88) 0%, rgba(11,34,54,.55) 45%, rgba(11,34,54,.05) 100%);
+  }
+  .hero-body { position: absolute; inset: 0; z-index: 1; padding: 36px 40px; display: flex; flex-direction: column; justify-content: center; max-width: 560px; }
+  .eyebrow { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+             background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); padding: 4px 10px; border-radius: 999px; backdrop-filter: blur(4px); margin-bottom: 14px; }
+  .hero h2 { font-size: 36px; line-height: 1.12; margin: 0 0 10px; letter-spacing: -.025em; }
+  .hero h2 span { color: var(--gold-500); }
+  .hero p { margin: 0; color: #dbe6ef; font-size: 15.5px; max-width: 440px; }
+  .hero-caption { position: absolute; right: 18px; bottom: 16px; z-index: 1; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #fff;
+                  background: rgba(11,34,54,.45); padding: 5px 11px; border-radius: 999px; backdrop-filter: blur(6px); }
+  .hero-dots { display: flex; gap: 5px; }
+  .hero-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.4); transition: background .3s, width .3s; }
+  .hero-dots i.on { background: #fff; width: 16px; border-radius: 4px; }
+
+  .section-title { display: flex; align-items: baseline; justify-content: space-between; margin: 30px 2px 12px; }
+  .section-title h4 { margin: 0; font-size: 16px; font-weight: 600; color: var(--navy-800); }
+  .section-title span { font-size: 12.5px; color: var(--muted); }
+
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card {
+    position: relative; padding: 0; border-radius: var(--radius); background: var(--white); overflow: hidden;
+    border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); text-align: left; display: flex; flex-direction: column;
+    transition: transform .2s, box-shadow .2s;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(11,34,54,.12); }
+  .card-img { height: 104px; background-size: cover; background-position: center; transition: transform .5s; }
+  .card:hover .card-img { transform: scale(1.06); }
+  .card-badge { position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.92); }
+  .card-badge.teal { color: var(--teal-600); } .card-badge.coral { color: var(--coral-500); }
+  .card-badge.gold { color: #a87512; } .card-badge.navy { color: var(--navy-700); }
+  .card-text { padding: 12px 14px 14px; position: relative; background: var(--white); }
+  .card-text strong { display: block; font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+  .card-text span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+  .destinations { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; }
+  .destinations::-webkit-scrollbar { height: 6px; } .destinations::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .dest {
+    flex: 0 0 150px; height: 190px; border-radius: var(--radius); position: relative; overflow: hidden; border: none; padding: 0;
+    scroll-snap-align: start; color: #fff; text-align: left; box-shadow: var(--shadow-sm); background: var(--navy-800);
+  }
+  .dest .bg { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform .5s; }
+  .dest:hover .bg { transform: scale(1.08); }
+  .dest::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,34,54,0) 40%, rgba(11,34,54,.85) 100%); }
+  .dest .label { position: absolute; left: 12px; right: 12px; bottom: 11px; z-index: 1; }
+  .dest b { display: block; font-size: 15px; font-weight: 600; }
+  .dest small { font-size: 11.5px; color: #d3dee8; }
+
+  /* Messages */
+  .row { display: flex; gap: 12px; align-items: flex-start; animation: rise .25s ease-out; }
+  .row.user { flex-direction: row-reverse; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0;
+    font-size: 13px; font-weight: 600;
+  }
+  .row.bot .avatar { background: linear-gradient(135deg, var(--teal-500), var(--teal-600)); color: #fff; }
+  .row.user .avatar { background: var(--sand-100); color: var(--navy-700); border: 1px solid var(--line); }
+  .bubble { min-width: 0; max-width: 680px; }
+  .row.user .bubble {
+    background: var(--navy-800); color: #fff; padding: 11px 16px; border-radius: 16px 4px 16px 16px; box-shadow: var(--shadow-sm);
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  .row.bot .bubble .content {
+    background: var(--white); border: 1px solid var(--line); padding: 14px 18px; border-radius: 4px 16px 16px 16px; box-shadow: var(--shadow-sm);
+    overflow-x: auto;
+  }
+  .content p { margin: .6em 0; } .content > :first-child { margin-top: 0; } .content > :last-child { margin-bottom: 0; }
+  .content h1, .content h2, .content h3 { font-size: 15.5px; margin: 1.1em 0 .4em; color: var(--navy-800); }
+  .content ul, .content ol { padding-left: 1.3em; margin: .5em 0; }
+  .content li { margin: .2em 0; }
+  .content a { color: var(--teal-600); }
+  .content strong { color: var(--navy-900); }
+  .content code { background: var(--sand-100); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .content table { border-collapse: collapse; width: 100%; margin: .8em 0; font-size: 13.5px; }
+  .content th, .content td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .content th { background: var(--teal-50); color: var(--navy-800); font-weight: 600; }
+  .content tr:nth-child(even) td { background: var(--sand-50); }
+  .content blockquote { margin: .6em 0; padding: 4px 12px; border-left: 3px solid var(--gold-500); color: var(--muted); }
+  .content.error { border-color: #f2c4c4; background: #fff6f6; color: #8a2c2c; }
+
+  .msg-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+    background: var(--teal-50); color: var(--teal-600); font-weight: 500;
+  }
+  .tag.neutral { background: var(--sand-100); color: var(--muted); }
+  .copy { margin-left: auto; border: none; background: none; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+  .copy:hover { background: var(--sand-100); color: var(--ink); }
+
+  /* Typing indicator */
+  .typing { display: flex; align-items: center; gap: 12px; }
+  .dots { display: inline-flex; gap: 4px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--teal-500); animation: blink 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: scale(1); } }
+  .typing-text { color: var(--muted); font-size: 14px; }
+
+  /* Composer */
+  .composer-wrap { padding: 14px 28px 20px; background: linear-gradient(0deg, var(--sand-50) 70%, rgba(250,248,244,0)); }
+  form.composer {
+    max-width: 820px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px;
+    background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 18px; box-shadow: var(--shadow-md);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  form.composer:focus-within { border-color: var(--teal-500); box-shadow: 0 0 0 4px rgba(18,154,151,.12), var(--shadow-md); }
+  textarea {
+    flex: 1; resize: none; border: none; outline: none; font: inherit; color: var(--ink); background: transparent;
+    padding: 8px 0; max-height: 180px; min-height: 24px; line-height: 1.5;
+  }
+  textarea::placeholder { color: #9aa4ae; }
+  .send {
+    width: 42px; height: 42px; border-radius: 12px; border: none; display: grid; place-items: center; color: #fff;
+    background: var(--coral-500); transition: background .15s, transform .1s;
+  }
+  .send:hover { background: #e4644a; } .send:active { transform: scale(.96); }
+  .send:disabled { background: #d9d3c9; cursor: not-allowed; }
+  .hint { max-width: 820px; margin: 8px auto 0; text-align: center; font-size: 12px; color: #98a1aa; }
+  kbd { font: 11px Inter, sans-serif; background: var(--sand-100); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+
+  /* ---------- Right panel ---------- */
+  .panel { background: var(--white); border-left: 1px solid var(--line); overflow-y: auto; padding: 22px 20px; display: flex; flex-direction: column; gap: 22px; }
+  .panel h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--navy-800); text-transform: uppercase; letter-spacing: .06em; }
+  .panel h3 svg { color: var(--teal-600); }
+  .empty { font-size: 13px; color: var(--muted); background: var(--sand-50); border: 1px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; }
+
+  .trip-card { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+  .trip-head {
+    position: relative; color: #fff; padding: 70px 16px 14px; background-color: var(--navy-700);
+    background-size: cover; background-position: center; animation: fadeIn .6s ease;
+  }
+  .trip-head::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,34,54,.05), rgba(11,34,54,.85)); }
+  .trip-head > * { position: relative; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .trip-route { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+  .trip-route .arrow { opacity: .7; }
+  .trip-dates { font-size: 12.5px; opacity: .85; margin-top: 4px; }
+  .trip-grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .trip-grid div { padding: 11px 14px; border-top: 1px solid var(--line); }
+  .trip-grid div:nth-child(odd) { border-right: 1px solid var(--line); }
+  .trip-grid .full { grid-column: 1 / -1; border-right: none !important; }
+  .trip-grid small { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .trip-grid b { font-weight: 600; font-size: 14px; color: var(--ink); }
+
+  .source {
+    display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    font-size: 13px; color: var(--ink); text-decoration: none; margin-bottom: 8px; line-height: 1.4; transition: border-color .15s, background .15s;
+  }
+  a.source:hover { border-color: var(--teal-500); background: var(--teal-50); }
+  .source .num { min-width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--coral-50); color: var(--coral-500); font-size: 11.5px; font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--sand-50); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat small { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .stat b { font-size: 17px; font-weight: 600; color: var(--navy-800); }
+  details { margin-top: 10px; font-size: 12.5px; }
+  summary { cursor: pointer; color: var(--muted); }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 11.5px; background: var(--sand-50); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0 0; }
+
+  .backdrop { display: none; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 1200px) {
+    .app, .app.with-panel { grid-template-columns: 240px minmax(0, 1fr); }
+    .panel { position: fixed; top: 0; right: 0; bottom: 0; width: 320px; z-index: 30; transform: translateX(100%); transition: transform .25s; box-shadow: -8px 0 30px rgba(11,34,54,.15); }
+    body.panel-open .panel { transform: none; }
+    body.panel-open .backdrop { display: block; position: fixed; inset: 0; background: rgba(11,34,54,.3); z-index: 20; }
+    .app.with-panel .panel-toggle { display: inline-flex; }
+    .app.with-panel #log { padding-top: 64px; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .app, .app.with-panel { grid-template-columns: minmax(0, 1fr); }
+    .app > main { grid-column: 1; }
+    .hero-points { display: none; }
+    .modal form { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .section-title span { display: none; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    #log, .composer-wrap { padding-left: 16px; padding-right: 16px; }
+    .hero { height: 260px; }
+    .hero-body { padding: 24px; }
+    .hero h2 { font-size: 26px; }
+  }
+  @media (min-width: 761px) and (max-width: 1000px) { .cards { grid-template-columns: 1fr 1fr; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<main>
-  <header><h1>TripPilot</h1><p>Multi-agent travel assistant: flights, visa rules with citations, self-reviewed itineraries</p></header>
-  <div id="log"></div>
-  <form id="f">
-    <textarea id="q" placeholder="Plan a 5-day trip to Tokyo from SFO, 2027-04-10 to 2027-04-14, budget $3000, Indian passport, I love food and temples"></textarea>
-    <button id="send">Send</button>
-  </form>
-</main>
-<aside>
-  <h2>Try</h2>
-  <button class="chip">Do Indian citizens need a visa for Japan?</button>
-  <button class="chip">Find flights from JFK to CDG on 2027-05-02 returning 2027-05-09</button>
-  <button class="chip">Plan a 4-day trip to Bangkok from Delhi, 2027-02-01 to 2027-02-04, budget $1200, Indian passport, street food</button>
-  <h2>Saved trip</h2><pre id="trip">-</pre>
-  <h2>Sources</h2><div id="sources">-</div>
-  <h2>Last request</h2><pre id="metrics">-</pre>
+<div class="app">
+
+<!-- Left sidebar -->
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+    </div>
+    <div>
+      <div class="brand-name">TripPilot</div>
+      <div class="brand-tag">AI travel assistant</div>
+    </div>
+  </div>
+
+  <button class="new-chat" id="newChat">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    New trip
+  </button>
+  <button class="new-chat plan-btn" id="planBtn">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+    Plan a trip
+  </button>
+
+  <div>
+    <div class="side-label">Quick questions</div>
+    <button class="side-item" data-q="Do Indian citizens need a visa for Japan?">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 17h8"/></svg>
+      Visa for Japan (Indian passport)
+    </button>
+    <button class="side-item" data-q="Do US citizens need an ETA for the UK?">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 17h8"/></svg>
+      UK ETA for US citizens
+    </button>
+    <button class="side-item" data-q="Find flights from JFK to CDG on 2027-05-02 returning 2027-05-09">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 22h20M6.4 17.5 3 12l2-1 3 2 4-2-6-6 2.5-1 8 5 3.5-2a2 2 0 0 1 2 3.5L6.4 17.5z"/></svg>
+      Flights New York → Paris
+    </button>
+    <button class="side-item" data-q="Plan a 4-day trip to Bangkok from Delhi, 2027-02-01 to 2027-02-04, budget $1200, Indian passport, street food">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg>
+      4 days in Bangkok
+    </button>
+  </div>
+
+  <div>
+    <div class="side-label">What I can do</div>
+    <ul class="capabilities">
+      <li><span class="dot"></span>Compare flights and recommend one</li>
+      <li><span class="dot"></span>Answer visa rules with cited sources</li>
+      <li><span class="dot"></span>Build day-by-day itineraries</li>
+      <li><span class="dot"></span>Check plans against your budget</li>
+    </ul>
+  </div>
+
+  <div class="sidebar-foot">© 2026 TripPilot<br>Photos courtesy of Unsplash</div>
 </aside>
+
+<!-- Main chat -->
+<main>
+  <button class="panel-toggle" id="panelBtn" type="button" aria-label="Show trip details">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+    Trip details
+  </button>
+
+  <div id="log">
+    <section class="welcome" id="welcome">
+      <div class="hero" id="hero">
+        <div class="hero-body">
+          <span class="eyebrow">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m12 3 1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"/></svg>
+            Flights · Visas · Itineraries
+          </span>
+          <h2>Where to <span>next?</span></h2>
+          <p>Tell me where you want to go, when, and your budget. I'll find flights, check visa rules, and plan every day of your trip.</p>
+          <div class="hero-points">
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Visa answers with sources</span>
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Budget-checked plans</span>
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Day-by-day itineraries</span>
+          </div>
+        </div>
+        <div class="hero-caption">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span id="heroPlace"></span><span class="hero-dots" id="heroDots"></span>
+        </div>
+      </div>
+
+      <div class="section-title"><h4>Start with an example</h4><span>One click and the agents get to work</span></div>
+      <div class="cards">
+        <button class="card" data-q="Plan a 5-day trip to Tokyo from SFO, 2027-04-10 to 2027-04-14, budget $4000, Indian passport, I love food and temples">
+          <div class="card-img" data-img="kyoto"></div><span class="card-badge teal">Full trip plan</span>
+          <div class="card-text"><strong>5 days in Tokyo</strong><span>From SFO, $4,000 budget, food and temples</span></div>
+        </button>
+        <button class="card" data-q="Do Indian citizens need a visa for Japan?">
+          <div class="card-img" data-img="tokyo"></div><span class="card-badge coral">Visa check</span>
+          <div class="card-text"><strong>Japan visa rules</strong><span>Do Indian citizens need a visa for Japan?</span></div>
+        </button>
+        <button class="card" data-q="Find flights from JFK to CDG on 2027-05-02 returning 2027-05-09">
+          <div class="card-img" data-img="paris"></div><span class="card-badge gold">Flights</span>
+          <div class="card-text"><strong>New York to Paris</strong><span>JFK to CDG, May 2 to 9</span></div>
+        </button>
+        <button class="card" data-q="Plan a 4-day trip to Bangkok from Delhi, 2027-02-01 to 2027-02-04, budget $1200, Indian passport, street food">
+          <div class="card-img" data-img="thailand"></div><span class="card-badge navy">Budget trip</span>
+          <div class="card-text"><strong>4 days in Bangkok</strong><span>From Delhi on $1,200, street food</span></div>
+        </button>
+      </div>
+
+      <div class="section-title"><h4>Explore destinations</h4><span>Pick one and add your dates</span></div>
+      <div class="destinations" id="destinations"></div>
+
+      <div class="section-title"><h4>How it works</h4><span>Specialist AI agents work together on your trip</span></div>
+      <div class="steps">
+        <div class="step"><div class="step-num">1</div><strong>Tell us your trip</strong><p>Where you're going, your dates, budget and passport. Plain language is fine.</p></div>
+        <div class="step"><div class="step-num">2</div><strong>Agents do the research</strong><p>One agent compares flights while another checks visa rules against official sources.</p></div>
+        <div class="step"><div class="step-num">3</div><strong>Get a reviewed plan</strong><p>Your itinerary is checked for budget, dates and visa fit before you see it.</p></div>
+      </div>
+    </section>
+    <div class="thread" id="thread"></div>
+  </div>
+
+  <div class="composer-wrap">
+    <form class="composer" id="f">
+      <textarea id="q" rows="1" placeholder="Ask about flights, visas, or plan a trip…" aria-label="Message"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Send" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+      </button>
+    </form>
+    <div class="warn-text" id="offline">We can't reach the TripPilot server right now. Please check that it's running and refresh.</div>
+    <div class="hint">TripPilot can make mistakes. Always confirm visa rules with the official embassy before you travel.</div>
+  </div>
+</main>
+
+<!-- Right panel -->
+<aside class="panel" id="panel">
+  <section>
+    <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>Your trip</h3>
+    <div id="trip"><div class="empty">Trip details you mention (destination, dates, budget) will show up here.</div></div>
+  </section>
+  <section id="sourcesSection" hidden>
+    <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Sources</h3>
+    <div id="sources"></div>
+  </section>
+  <section class="debug-only">
+    <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>Last response</h3>
+    <div id="metrics"><div class="empty">Speed and usage for the latest answer.</div></div>
+  </section>
+</aside>
+</div>
+<div class="backdrop" id="backdrop"></div>
+
+<!-- Plan-a-trip form (opened from the destination cards) -->
+<div class="modal-wrap" id="planModal" role="dialog" aria-modal="true" aria-labelledby="planTitle">
+  <div class="modal">
+    <div class="modal-head" id="planHead">
+      <button class="modal-close" type="button" id="planClose" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div><h3 id="planTitle">Plan a trip</h3><p>Fill in the basics and TripPilot will do the rest.</p></div>
+    </div>
+    <form id="planForm" novalidate>
+      <div class="field full"><label for="pDest">Destination</label><input id="pDest" required placeholder="e.g. Paris, France"></div>
+      <div class="field"><label for="pFrom">Flying from</label><input id="pFrom" required placeholder="e.g. Kochi (COK)"></div>
+      <div class="field"><label for="pPass">Passport</label>
+        <select id="pPass">
+          <option>Indian</option><option>US</option><option>UK</option><option>Canadian</option><option>Australian</option>
+          <option>German</option><option>French</option><option>Japanese</option><option>Singaporean</option><option>UAE</option>
+        </select></div>
+      <div class="field"><label for="pStart">Start date</label><input id="pStart" type="date" required></div>
+      <div class="field"><label for="pEnd">End date</label><input id="pEnd" type="date" required></div>
+      <div class="trip-length" id="pLen"></div>
+      <div class="field"><label for="pBudget">Total budget (USD)</label><input id="pBudget" type="number" min="100" step="50" required placeholder="e.g. 3000"></div>
+      <div class="field"><label for="pTravelers">Travelers</label><input id="pTravelers" type="number" min="1" max="20" value="1" required></div>
+      <div class="field full"><label for="pInterests">Interests <em>(optional)</em></label><input id="pInterests" placeholder="e.g. food, museums, hiking"></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="planCancel">Cancel</button>
+        <button class="btn primary" type="submit">Plan my trip</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
-  const log = document.getElementById('log'), q = document.getElementById('q'), send = document.getElementById('send');
-  let sessionId = null;
-  function add(cls, html) { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
-  async function ask(text) {
-    add('user', marked.parseInline(text));
-    const pending = add('bot', '<em>Thinking... (agents are working)</em>');
-    send.disabled = true;
-    try {
-      const r = await fetch('/chat', { method:'POST', headers:{'Content-Type':'application/json'},
-                                       body: JSON.stringify({ message:text, session_id:sessionId }) });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || r.statusText);
-      sessionId = data.session_id;
-      const m = data.metrics;
-      pending.innerHTML = marked.parse(data.reply) +
-        `<div class="meta">${m.latency_s}s · ${m.input_tokens + m.output_tokens} tokens · $${m.est_cost_usd.toFixed(4)} · tools: ${[...new Set(m.tool_calls)].join(', ') || 'none'}</div>`;
-      document.getElementById('trip').textContent = Object.keys(data.trip).length ? JSON.stringify(data.trip, null, 2) : '-';
-      document.getElementById('sources').innerHTML = data.sources.length
-        ? data.sources.map(s => s.url ? `<div><a href="${s.url}" target="_blank" rel="noopener">${s.citation}</a></div>` : `<div>${s.citation}</div>`).join('') : '-';
-      document.getElementById('metrics').textContent = JSON.stringify(m, null, 2);
-    } catch (e) { pending.innerHTML = '<strong>Error:</strong> ' + e.message; }
-    send.disabled = false;
+  const $ = id => document.getElementById(id);
+  const log = $('log'), thread = $('thread'), welcome = $('welcome'), q = $('q'), send = $('send');
+  let sessionId = null, busy = false;
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const md = s => DOMPurify.sanitize(marked.parse(s || ''), { ADD_ATTR: ['target'] });
+  const scrollDown = () => { log.scrollTop = log.scrollHeight; };
+
+  const TOOL_LABELS = {
+    search_flights: 'Flights', flight_agent: 'Flights',
+    search_visa_docs: 'Visa docs', visa_agent: 'Visa docs',
+    trip_planner: 'Itinerary', save_trip_details: 'Trip saved',
+  };
+  const STEPS = ['Understanding your request', 'Checking flights and visa rules', 'Drafting your plan', 'Reviewing against your budget'];
+
+  // ---------- Photos (Unsplash) ----------
+  const PHOTOS = {
+    tokyo: '1540959733332-eab4deabeeaf', kyoto: '1493976040374-85c8e12f0c0e', paris: '1502602898657-3e91760cbb34',
+    bangkok: '1508009603885-50cf7c579365', thailand: '1528181304800-259b08848526', london: '1513635269975-59663e0ac1ad',
+    newyork: '1496442226666-8d4d0e62e6e9', dubai: '1512453979798-5ea266f8880c', istanbul: '1524231757912-21f4fe3a7200',
+    bali: '1537996194471-e657df975ab4', sydney: '1506973035872-a4ec16b8e8d9', singapore: '1525625293386-3f8f99389edd',
+    canada: '1503614472-8c93d56e92ce', germany: '1467269204594-9661b134dd2b', alps: '1476514525535-07fb3b4ae5f1',
+    beach: '1507525428034-b723cf961d3e', island: '1506929562872-bb421503ef21', roadtrip: '1469854523086-cc02fe5d8800',
+    travel: '1488646953014-85cb44e25828',
+  };
+  const img = (key, w = 800) => `url("https://images.unsplash.com/photo-${PHOTOS[key] || PHOTOS.travel}?auto=format&fit=crop&w=${w}&q=75")`;
+
+  // Keyword -> photo, so the trip card shows the place you're planning.
+  const PLACE_MATCH = [
+    [/kyoto|osaka/, 'kyoto'], [/tokyo|japan/, 'tokyo'], [/paris|france/, 'paris'], [/bangkok/, 'bangkok'],
+    [/phuket|krabi|thailand|chiang/, 'thailand'], [/london|uk\b|united kingdom|england|britain|scotland/, 'london'],
+    [/new york|nyc|usa|united states|america/, 'newyork'], [/dubai|abu dhabi|uae|emirates/, 'dubai'],
+    [/istanbul|turkey|t[üu]rkiye/, 'istanbul'], [/bali|indonesia/, 'bali'], [/sydney|melbourne|australia/, 'sydney'],
+    [/singapore/, 'singapore'], [/canada|toronto|vancouver|banff|montreal/, 'canada'],
+    [/germany|berlin|munich|austria|vienna/, 'germany'], [/switzerland|italy|alps|dolomit|rome|milan|venice/, 'alps'],
+    [/maldives|goa|caribbean|mexico|cancun|hawaii/, 'beach'], [/malaysia|langkawi|philippines|vietnam/, 'island'],
+  ];
+  const photoFor = place => { const p = String(place || '').toLowerCase(); const hit = PLACE_MATCH.find(([re]) => re.test(p)); return hit ? hit[1] : 'travel'; };
+
+  document.querySelectorAll('[data-img]').forEach(el => { el.style.backgroundImage = img(el.dataset.img, 500); });
+
+  // Hero slideshow
+  const SLIDES = [['kyoto', 'Kyoto, Japan'], ['paris', 'Paris, France'], ['bali', 'Bali, Indonesia'], ['sydney', 'Sydney, Australia'],
+                  ['canada', 'Banff, Canada'], ['dubai', 'Dubai, UAE'], ['alps', 'The Dolomites, Italy']];
+  const hero = $('hero'), heroDots = $('heroDots');
+  const slides = SLIDES.map(([k], i) => {
+    const s = document.createElement('div'); s.className = 'slide' + (i === 0 ? ' on' : ''); s.style.backgroundImage = img(k, 1600);
+    hero.prepend(s); heroDots.appendChild(document.createElement('i')); return s;
+  });
+  let slideIdx = 0;
+  function showSlide(i) {
+    slides.forEach((s, j) => s.classList.toggle('on', j === i));
+    [...heroDots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+    $('heroPlace').textContent = SLIDES[i][1];
   }
-  document.getElementById('f').onsubmit = e => { e.preventDefault(); const t = q.value.trim(); if (t) { q.value = ''; ask(t); } };
-  q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('f').requestSubmit(); } });
-  document.querySelectorAll('.chip').forEach(c => c.onclick = () => ask(c.textContent));
+  showSlide(0);
+  setInterval(() => { if (welcome.style.display !== 'none' && !document.hidden) showSlide(slideIdx = (slideIdx + 1) % slides.length); }, 5500);
+
+  // Destination strip: fills the composer so the user can add dates and budget
+  const DESTS = [
+    ['tokyo', 'Tokyo', 'Japan'], ['paris', 'Paris', 'France'], ['london', 'London', 'United Kingdom'], ['singapore', 'Singapore', 'Singapore'],
+    ['dubai', 'Dubai', 'UAE'], ['sydney', 'Sydney', 'Australia'], ['bangkok', 'Bangkok', 'Thailand'], ['newyork', 'New York', 'USA'],
+    ['canada', 'Banff', 'Canada'], ['germany', 'Bavaria', 'Germany'],
+  ];
+  $('destinations').innerHTML = DESTS.map(([k, city, country]) =>
+    `<button class="dest" data-city="${city}" data-country="${country}"><div class="bg" style='background-image:${img(k, 400)}'></div>
+     <div class="label"><b>${city}</b><small>${country}</small></div></button>`).join('');
+  document.querySelectorAll('.dest').forEach(b => b.onclick = () => {
+    const where = b.dataset.city === b.dataset.country ? b.dataset.city : `${b.dataset.city}, ${b.dataset.country}`;
+    openPlan(where);
+  });
+
+  // ---------- Plan-a-trip form ----------
+  const modal = $('planModal');
+  const isoDate = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function tripDays() {
+    const s = $('pStart').value, e = $('pEnd').value;
+    if (!s || !e) return null;
+    return Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+  }
+  function updateLen() {
+    const n = tripDays(), el = $('pLen');
+    el.classList.toggle('bad', n !== null && n < 1);
+    el.textContent = n === null ? '' : n < 1 ? 'The end date is before the start date.' : `${n} ${n === 1 ? 'day' : 'days'}`;
+  }
+  function openPlan(where) {
+    $('pDest').value = where || '';
+    $('planHead').style.backgroundImage = img(photoFor(where), 900);
+    $('planTitle').textContent = where ? 'Trip to ' + where.split(',')[0] : 'Plan a trip';
+    const today = new Date(); today.setDate(today.getDate() + 1);
+    $('pStart').min = $('pEnd').min = isoDate(today);
+    updateLen();
+    modal.classList.add('open');
+    setTimeout(() => (where ? $('pFrom') : $('pDest')).focus(), 50);
+  }
+  const closePlan = () => modal.classList.remove('open');
+  $('planBtn').onclick = () => openPlan('');
+  $('planClose').onclick = $('planCancel').onclick = closePlan;
+  modal.addEventListener('click', e => { if (e.target === modal) closePlan(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlan(); });
+  $('pStart').addEventListener('change', () => {
+    $('pEnd').min = $('pStart').value;
+    if (!$('pEnd').value || $('pEnd').value < $('pStart').value) {
+      const d = new Date($('pStart').value); d.setUTCDate(d.getUTCDate() + 4); $('pEnd').value = d.toISOString().slice(0, 10);
+    }
+    updateLen();
+  });
+  $('pEnd').addEventListener('change', updateLen);
+  $('planForm').onsubmit = e => {
+    e.preventDefault();
+    const required = ['pDest', 'pFrom', 'pStart', 'pEnd', 'pBudget', 'pTravelers'];
+    const missing = required.filter(id => !$(id).value.trim());
+    if (missing.length) { $(missing[0]).focus(); $(missing[0]).reportValidity?.(); return; }
+    const n = tripDays();
+    if (n < 1) { $('pEnd').focus(); return; }
+    const travelers = Number($('pTravelers').value) || 1;
+    const interests = $('pInterests').value.trim();
+    const msg = `Plan a ${n}-day trip to ${$('pDest').value.trim()} from ${$('pFrom').value.trim()}, ` +
+      `${$('pStart').value} to ${$('pEnd').value}, budget $${Number($('pBudget').value).toLocaleString('en-US')}, ` +
+      `${travelers} ${travelers === 1 ? 'traveler' : 'travelers'}, ${$('pPass').value} passport` +
+      (interests ? `, interests: ${interests}` : '');
+    closePlan();
+    ask(msg);
+  };
+
+  // Rotating placeholder
+  const PLACEHOLDERS = ['Ask about flights, visas, or plan a trip…', 'Do I need a visa for Singapore on a US passport?',
+                        'Plan 6 days in Paris in June for $3,500…', 'Cheapest flights from Mumbai to Dubai next month?'];
+  let phIdx = 0;
+  setInterval(() => { if (!q.value && document.activeElement !== q) q.placeholder = PLACEHOLDERS[phIdx = (phIdx + 1) % PLACEHOLDERS.length]; }, 4000);
+
+  // ---------- Health check ----------
+  // Developer stats (tokens, cost, timing) only appear with ?debug in the URL.
+  const DEBUG = new URLSearchParams(location.search).has('debug');
+  document.body.classList.toggle('debug', DEBUG);
+  const app = document.querySelector('.app');
+  const showPanel = () => app.classList.add('with-panel');
+
+  fetch('/health').then(r => { if (!r.ok) throw new Error(); })
+    .catch(() => $('offline').classList.add('show'));
+
+  // ---------- Messages ----------
+  function addRow(role, inner) {
+    welcome.style.display = 'none';
+    const row = document.createElement('div');
+    row.className = 'row ' + role;
+    row.innerHTML = `<div class="avatar">${role === 'user' ? 'You' :
+      '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>'}</div>
+      <div class="bubble">${inner}</div>`;
+    thread.appendChild(row);
+    scrollDown();
+    return row;
+  }
+
+  function typingRow() {
+    const row = addRow('bot', `<div class="content typing"><span class="dots"><i></i><i></i><i></i></span><span class="typing-text">${STEPS[0]}…</span></div>`);
+    let i = 0;
+    const timer = setInterval(() => {
+      i = Math.min(i + 1, STEPS.length - 1);
+      const t = row.querySelector('.typing-text');
+      if (t) t.textContent = STEPS[i] + '…';
+    }, 3500);
+    return { row, stop: () => clearInterval(timer) };
+  }
+
+  function footer(m) {
+    const tools = [...new Set((m.tool_calls || []).map(t => TOOL_LABELS[t] || t))];
+    const tags = tools.map(t => `<span class="tag">${esc(t)}</span>`).join('');
+    const time = DEBUG && m.latency_s != null ? `<span class="tag neutral">${Number(m.latency_s).toFixed(1)}s</span>` : '';
+    return `<div class="msg-foot">${tags}${time}<button class="copy" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copy</button></div>`;
+  }
+
+  // ---------- Side panel ----------
+  function fmtDate(s) {
+    const d = new Date(s + 'T00:00:00');
+    return isNaN(d) ? s : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function renderTrip(t) {
+    if (!t || !Object.keys(t).length) return;
+    const cell = (label, val, full) => val ? `<div class="${full ? 'full' : ''}"><small>${label}</small><b>${esc(val)}</b></div>` : '';
+    $('trip').innerHTML = `<div class="trip-card">
+      <div class="trip-head" style='background-image:${img(photoFor(t.destination), 640)}'>
+        <div class="trip-route">${t.origin ? esc(t.origin) + ' <span class="arrow">→</span> ' : ''}${esc(t.destination || 'Your trip')}</div>
+        <div class="trip-dates">${t.start_date ? fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date) : ''}</div>
+      </div>
+      <div class="trip-grid">
+        ${cell('Duration', t.days ? t.days + (t.days === 1 ? ' day' : ' days') : '')}
+        ${cell('Budget', t.budget_usd ? '$' + Number(t.budget_usd).toLocaleString() : '')}
+        ${cell('Travelers', t.travelers)}
+        ${cell('Passport', t.nationality)}
+        ${cell('Interests', t.interests, true)}
+      </div></div>`;
+    showPanel();
+  }
+  function renderSources(list) {
+    if (!list || !list.length) return;
+    $('sourcesSection').hidden = false;
+    showPanel();
+    $('sources').innerHTML = list.map((s, i) => {
+      const body = `<span class="num">${i + 1}</span><span>${esc(s.citation)}</span>`;
+      return s.url ? `<a class="source" href="${esc(s.url)}" target="_blank" rel="noopener">${body}</a>` : `<div class="source">${body}</div>`;
+    }).join('');
+  }
+  function renderMetrics(m) {
+    const tokens = (m.input_tokens || 0) + (m.output_tokens || 0);
+    const stat = (label, val) => `<div class="stat"><small>${label}</small><b>${val}</b></div>`;
+    $('metrics').innerHTML = `<div class="stats">
+        ${stat('Response time', Number(m.latency_s || 0).toFixed(1) + 's')}
+        ${stat('Tokens', tokens.toLocaleString())}
+        ${stat('Est. cost', '$' + Number(m.est_cost_usd || 0).toFixed(4))}
+        ${stat('Review rounds', m.review_rounds ?? 0)}
+      </div>
+      <details><summary>Technical details</summary><pre>${esc(JSON.stringify(m, null, 2))}</pre></details>`;
+  }
+
+  // ---------- Send ----------
+  async function ask(text) {
+    if (busy) return;
+    busy = true; updateSend();
+    addRow('user', esc(text));
+    const typing = typingRow();
+    try {
+      const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                       body: JSON.stringify({ message: text, session_id: sessionId }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : (r.statusText || 'Request failed'));
+      sessionId = data.session_id;
+      const m = data.metrics || {};
+      typing.row.querySelector('.bubble').innerHTML = `<div class="content">${md(data.reply)}</div>${footer(m)}`;
+      typing.row.querySelectorAll('.content a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+      const copyBtn = typing.row.querySelector('.copy');
+      copyBtn.onclick = () => navigator.clipboard.writeText(data.reply).then(() => {
+        copyBtn.lastChild.textContent = 'Copied'; setTimeout(() => copyBtn.lastChild.textContent = 'Copy', 1500);
+      });
+      renderTrip(data.trip); renderSources(data.sources); renderMetrics(m);
+    } catch (e) {
+      typing.row.querySelector('.bubble').innerHTML =
+        `<div class="content error"><strong>Something went wrong.</strong> ${esc(e.message)}<br><small>Please try again in a moment.</small></div>`;
+    } finally {
+      typing.stop(); busy = false; updateSend(); scrollDown(); q.focus();
+    }
+  }
+
+  function updateSend() { send.disabled = busy || !q.value.trim(); }
+  function autosize() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }
+
+  $('f').onsubmit = e => {
+    e.preventDefault();
+    const t = q.value.trim();
+    if (!t || busy) return;
+    q.value = ''; autosize(); ask(t);
+  };
+  q.addEventListener('input', () => { autosize(); updateSend(); });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('f').requestSubmit(); }
+  });
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { document.body.classList.remove('panel-open'); ask(b.dataset.q); });
+
+  $('newChat').onclick = () => {
+    if (busy) return;
+    sessionId = null; thread.innerHTML = ''; welcome.style.display = '';
+    app.classList.remove('with-panel'); document.body.classList.remove('panel-open');
+    $('trip').innerHTML = '<div class="empty">Trip details you mention (destination, dates, budget) will show up here.</div>';
+    $('sources').innerHTML = ''; $('sourcesSection').hidden = true;
+    $('metrics').innerHTML = '<div class="empty">Speed and usage for the latest answer.</div>';
+    q.focus();
+  };
+  $('panelBtn').onclick = () => document.body.classList.toggle('panel-open');
+  $('backdrop').onclick = () => document.body.classList.remove('panel-open');
+  q.focus();
 </script>
 </body>
 </html>
