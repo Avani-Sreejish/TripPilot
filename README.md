@@ -4,6 +4,14 @@ A multi-agent travel assistant built with **Google Agent Development Kit (ADK)**
 
 Ask it things like *"Do Indian citizens need a visa for Japan?"*, *"Flights from JFK to CDG on May 2"*, or *"Plan 5 days in Tokyo from SFO, $4000, Indian passport, food and temples"*. It routes each request to specialist agents, cites the documents behind every visa fact, and checks the plan against your budget, dates and visa rules before it answers.
 
+### ▶ Demo video
+
+[![Watch the TripPilot demo on YouTube](https://img.youtube.com/vi/Q6pVUZ2AKXA/maxresdefault.jpg)](https://youtu.be/Q6pVUZ2AKXA)
+
+*Click the image to watch the demo on YouTube.*
+
+### Screenshots
+
 ![TripPilot welcome page](docs/images/home.jpg)
 
 | A reviewed 5-day plan, with the trip card and cited sources | The trip form, opened from a destination card |
